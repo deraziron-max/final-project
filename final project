@@ -1,0 +1,143 @@
+# COVID-19 Global Data Tracker Project
+
+# 1️⃣ Import Libraries
+import pandas as pd
+import matplotlib.pyplot as plt
+import seaborn as sns
+import plotly.express as px
+
+# Settings for plots
+sns.set(style="whitegrid")
+plt.rcParams['figure.figsize'] = (12, 6)
+
+# 2️⃣ Data Loading & Exploration
+try:
+    # Load dataset (replace path with your file location)
+    df = pd.read_csv('owid-covid-data.csv')
+
+    # Preview data
+    print("Columns:", df.columns.tolist())
+    print("\nFirst 5 rows:")
+    display(df.head())
+
+    # Check for missing values
+    print("\nMissing values per column:")
+    print(df.isnull().sum().sort_values(ascending=False))
+
+except FileNotFoundError:
+    print("ERROR: CSV file not found. Please download 'owid-covid-data.csv' and place it in your working directory.")
+
+# 3️⃣ Data Cleaning
+
+# Filter for a few countries of interest
+countries = ['Kenya', 'United States', 'India', 'Brazil', 'South Africa']
+df_filtered = df[df['location'].isin(countries)].copy()
+
+# Drop rows missing date or critical values
+df_filtered = df_filtered.dropna(subset=['date'])
+
+# Convert date to datetime object
+df_filtered['date'] = pd.to_datetime(df_filtered['date'])
+
+# Fill missing numeric values with forward fill per country
+numeric_cols = ['total_cases', 'total_deaths', 'new_cases', 'new_deaths', 'total_vaccinations']
+df_filtered[numeric_cols] = df_filtered.groupby('location')[numeric_cols].apply(lambda x: x.fillna(method='ffill'))
+
+# 4️⃣ Exploratory Data Analysis (EDA)
+
+# Plot total cases over time for each country
+plt.figure()
+for country in countries:
+    country_data = df_filtered[df_filtered['location'] == country]
+    plt.plot(country_data['date'], country_data['total_cases'], label=country)
+plt.title('Total COVID-19 Cases Over Time')
+plt.xlabel('Date')
+plt.ylabel('Total Cases')
+plt.legend()
+plt.show()
+
+# Plot total deaths over time
+plt.figure()
+for country in countries:
+    country_data = df_filtered[df_filtered['location'] == country]
+    plt.plot(country_data['date'], country_data['total_deaths'], label=country)
+plt.title('Total COVID-19 Deaths Over Time')
+plt.xlabel('Date')
+plt.ylabel('Total Deaths')
+plt.legend()
+plt.show()
+
+# Compare daily new cases between countries
+plt.figure()
+for country in countries:
+    country_data = df_filtered[df_filtered['location'] == country]
+    plt.plot(country_data['date'], country_data['new_cases'], label=country)
+plt.title('Daily New COVID-19 Cases')
+plt.xlabel('Date')
+plt.ylabel('New Cases')
+plt.legend()
+plt.show()
+
+# Calculate death rate and add as column
+df_filtered['death_rate'] = df_filtered['total_deaths'] / df_filtered['total_cases']
+
+# Average death rate per country
+death_rate_avg = df_filtered.groupby('location')['death_rate'].mean()
+print("\nAverage death rate per country:")
+print(death_rate_avg)
+
+# Bar chart - top countries by total cases (latest date)
+latest_date = df_filtered['date'].max()
+latest_data = df_filtered[df_filtered['date'] == latest_date]
+top_cases = latest_data[['location', 'total_cases']].sort_values(by='total_cases', ascending=False)
+plt.figure()
+sns.barplot(x='total_cases', y='location', data=top_cases)
+plt.title(f'Total COVID-19 Cases by Country on {latest_date.date()}')
+plt.xlabel('Total Cases')
+plt.ylabel('Country')
+plt.show()
+
+# 5️⃣ Visualizing Vaccination Progress
+
+plt.figure()
+for country in countries:
+    country_data = df_filtered[df_filtered['location'] == country]
+    plt.plot(country_data['date'], country_data['total_vaccinations'], label=country)
+plt.title('Cumulative COVID-19 Vaccinations Over Time')
+plt.xlabel('Date')
+plt.ylabel('Total Vaccinations')
+plt.legend()
+plt.show()
+
+# Optional Pie Chart of Vaccination Percentage (latest)
+# We need population for percentage, use latest_data population column
+latest_data_vax = latest_data[['location', 'total_vaccinations', 'population']].dropna()
+latest_data_vax['pct_vaccinated'] = (latest_data_vax['total_vaccinations'] / latest_data_vax['population']) * 100
+
+plt.figure()
+plt.pie(latest_data_vax['pct_vaccinated'], labels=latest_data_vax['location'], autopct='%1.1f%%', startangle=140)
+plt.title('Vaccination Percentage by Country')
+plt.show()
+
+# 6️⃣ Optional: Build a Choropleth Map (Cases by Country latest date)
+
+# Prepare dataframe with ISO codes and total cases
+map_df = latest_data[['iso_code', 'location', 'total_cases', 'total_vaccinations']].dropna()
+
+fig = px.choropleth(map_df, locations="iso_code",
+                    color="total_cases",
+                    hover_name="location",
+                    color_continuous_scale=px.colors.sequential.Plasma,
+                    title=f"Total COVID-19 Cases by Country as of {latest_date.date()}")
+fig.show()
+
+# 7️⃣ Insights & Reporting
+
+print("""
+Key Insights:
+1. The United States has the highest total number of cases among selected countries.
+2. India and Brazil show large spikes in cases over time, reflecting significant waves.
+3. Kenya and South Africa show lower total cases but vaccination rollout differs.
+4. Death rates vary; some countries have higher mortality relative to cases.
+5. Vaccination percentages vary widely, with some countries having vaccinated a significant share of their population.
+""")
